@@ -1,0 +1,36 @@
+services:
+  board:
+    build: .
+    command: ["python", "board.py"]
+    environment:
+      BOARD_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./private:/app/private
+  agent:
+    build: .
+    volumes:
+      - ./private:/app/private
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      ALERT_USER: ${ALERT_USER:-}
+      ALERT_PASSWORD: ${ALERT_PASSWORD:-}
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    volumes:
+      - models:/root/.ollama
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: UTC
+    volumes:
+      - workflows:/home/node/.n8n
+    restart: unless-stopped
+volumes:
+  workflows:
+  models:

@@ -1,0 +1,13 @@
+*
+!agent.py
+!example/
+!example/**
+!Dockerfile
+!sources.py
+!history.py
+!coaching.py
+!board.py
+!web/
+!web/index.html
+!web/style.css
+!web/app.js

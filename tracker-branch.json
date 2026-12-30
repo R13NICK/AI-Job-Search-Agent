@@ -1,0 +1,58 @@
+{
+  "name": "Tracker screening branch (connect input first)",
+  "nodes": [
+    {
+      "name": "Screen tracker rows",
+      "id": "aeecd51c-042b-497e-81d1-5d4ad3dd786c",
+      "position": [
+        250,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://agent:8080/screen",
+        "options": {
+          "timeout": 3600000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $input.all().map(item => item.json) }}"
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Split jobs",
+      "id": "28712d3c-64f7-4dff-9157-c6a498594632",
+      "position": [
+        500,
+        0
+      ],
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "parameters": {
+        "fieldToSplitOut": "jobs",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Screen tracker rows": {
+      "main": [
+        [
+          {
+            "node": "Split jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1"
+  }
+}
