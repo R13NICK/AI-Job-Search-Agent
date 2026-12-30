@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Application Hub</title><link rel="stylesheet" href="/style.css"></head>
+<body><aside><strong><i>↗</i> Application Hub</strong><p id="mode">Local workspace</p><nav></nav>
+<footer>Stored on this computer.<br>Changing a status never sends an application.</footer></aside>
+<main><header><div><small>JOB SEARCH</small><h1 id="heading">Saved roles</h1></div>
+<div><button id="refresh">Refresh</button> <button id="csv">Export CSV</button></div></header>
+<section><input id="q" type="search" placeholder="Search role, company or location" aria-label="Search jobs">
+<select id="filter" aria-label="Screening"><option>All results</option><option>Needs review</option><option>Scored only</option></select>
+<select id="sort" aria-label="Sort"><option>Top score</option><option>Recent</option></select></section>
+<p id="message" role="status"></p><div id="list"></div>
+<dialog><form><small id="company"></small><h2></h2><div id="details"></div>
+<label>Application status<select id="stage"><option>Saved</option><option>Submitted</option><option>Closed</option></select></label>
+<label>Private notes<textarea id="notes" maxlength="3000" rows="3"></textarea></label>
+<p id="error" role="alert"></p><div class="actions"><a target="_blank" rel="noopener noreferrer">Open listing ↗</a><button type="button" id="cancel">Cancel</button><button id="save">Save changes</button></div>
+</form></dialog></main><script src="/app.js"></script></body></html>
