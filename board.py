@@ -28,12 +28,24 @@ def publish_rows(db, rows):
                    (row["url"], json.dumps(row)))
 
 
+def recheck(db, job, url, first, event, reason, failed=True):
+    """Revise observed records only. Never change the applicant's stage or notes."""
+    setup(db)
+    payload = {key: job.get(key, "") for key in ("company","title","location","salary","origin")}
+    payload.update(url=url, first_seen=first, event=event, ineligible=failed,
+                   action=("Ineligible: " if failed else "Verify: ") + reason)
+    db.execute("UPDATE applications SET payload=?, updated=CURRENT_TIMESTAMP WHERE url=?",
+               (json.dumps(payload), url))
+
+
 def records(db):
     setup(db)
     return [dict(json.loads(data), stage=stage, note=note, updated=stamp)
             for data, stage, note, stamp in db.execute("""
                 SELECT payload,stage,note,updated FROM applications a
-                JOIN jobs j ON a.url=j.url WHERE j.rejected=0 ORDER BY updated DESC""")]
+                JOIN jobs j ON a.url=j.url WHERE j.rejected=0
+                AND (stage != 'Saved' OR COALESCE(json_extract(payload,'$.ineligible'),0)=0)
+                ORDER BY updated DESC""")]
 
 
 def edit(db, change):

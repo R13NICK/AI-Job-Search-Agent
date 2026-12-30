@@ -1,6 +1,7 @@
 """Optional evidence-based scoring using a user-supplied rubric."""
 import json
 import math
+import re
 
 
 def assess(cv, jd, model, weights, fetch, endpoint):
@@ -38,10 +39,47 @@ def assess(cv, jd, model, weights, fetch, endpoint):
 def tracker(row):
     """Accept a minimal, explicitly mapped job-tracker row."""
     def read(*keys):
-        return next((str(row[k]).strip() for k in keys if row.get(k)), "")
+        return next((str(row[k]).strip() for k in keys if row.get(k) is not None and str(row[k]).strip()), "")
     years = read("Minimum Experience", "experience_min")
-    minimum = int(years) if years.isdigit() and len(years) <= 2 else None
+    minimum = float(years) if re.fullmatch(r"[0-9]{1,3}(?:[.][0-9]+)?", years) else None
     return dict(experience_min=minimum, url=read("Job URL","url"), company=read("Company","company","Company Name"),
                 title=read("Job Title","title","Role"), location=read("Location","location"),
                 description=read("Job Description","description","JD"), salary=read("Salary","salary"),
                 origin=read("Search Title","job_title"))
+
+
+def mandatory_review(cv, description):
+    """Return short unverified required clauses, never infer equivalence."""
+    missing = []
+    heading = False
+    clauses = re.split(r"(?<=[.!?;])\s+|\n+|(?<=required),\s*", description, flags=re.I)
+    for part in clauses:
+        part = part.strip(" \t-*•")
+        if not part:
+            continue
+        section = re.match(r"(?i)^(?:(?:minimum|mandatory|required|essential) )?(?:qualifications|requirements|must[- ]haves?)\s*(?:[:]|$)", part)
+        if section:
+            heading = True
+            part = part[section.end():].strip()
+        if re.match(r"(?i)^(?:preferred|optional|nice to have|responsibilities|benefits|about us)\b", part):
+            heading = False
+            continue
+        part = re.split(r"(?i)[,;]\s*(?:preferred|optional|nice to have)\b", part)[0]
+        if not part or re.search(r"(?i)\b(?:not required|no .{0,35}required|preferred only)\b", part):
+            continue
+        marker = re.search(r"(?i)\b(?:requires?|mandatory|must(?: have| hold| possess)?|required|essential|minimum of|at least)\b", part)
+        if not heading and not marker:
+            continue
+        clause = part
+        if marker:
+            after = part[marker.end():].strip(" :.-")
+            before = re.sub(r"\s+(?:is|are|will be)$", "", part[:marker.start()].strip(), flags=re.I)
+            trailing = marker[0].lower() in ("mandatory", "required", "essential") and before
+            clause = before if trailing else after or before
+        for phrase in re.split(r"(?i)\s+and\s+|,\s+", clause):
+            if re.search(r"(?i)\b(preferred|optional|nice to have)\b", phrase):
+                continue
+            phrase = re.sub(r"(?i)^(?:have |hold |possess )?(?:a |an |the )?", "", phrase.strip(" .;:"))
+            if phrase and not re.search(r"(?<!\w)"+re.escape(phrase)+r"(?!\w)", cv, re.I):
+                missing.append(phrase[:100])
+    return list(dict.fromkeys(missing))[:3]

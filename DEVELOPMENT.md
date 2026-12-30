@@ -55,7 +55,22 @@ The [five fictional inputs](example/jobs.json) contain a duplicate tracking link
 
 The demo uses keyword scoring. Both runs made zero model calls. The repeat demonstrates cache reuse. It cannot establish a monetary saving.
 
-## Release verification and open work
+## RC2 regression review
+
+[Issue #1](https://github.com/R13NICK/AI-Job-Search-Agent/issues/1) tracks six internal reproductions. The six original tests failed against RC1. After the first fixes, a second pass covered additional conditional offers, unrelated sponsorship, clause order, optional skills and state transitions. The suite now contains 32 tests including 11 [regression tests](test_regressions.py).
+
+| Case | Check |
+| --- | --- |
+| Partial duplicate | Reverse the two input rows and retain one complete result. |
+| Sponsorship | Separate relocation terms from a visa offer. Treat restricted offers as uncertain. |
+| Experience | Treat zero as stated. Preserve missing values and exact threshold matches. |
+| Base pay | Do not substitute total compensation. Check both the pay field and the description. |
+| Mandatory qualifications | Divert missing evidence to review before keyword or model scoring. |
+| Board reconciliation | Rescan a changed salary, preserve user edits and restore the record if eligibility returns. |
+
+Reproduce these checks with `python -m unittest -v test_regressions`. The samples are fictional. No external user reports or adoption figures are implied.
+
+## RC1 verification and open work
 
 - [Python, Docker and Chromium run](https://github.com/R13NICK/AI-Job-Search-Agent/actions/runs/52709636851) — the suite ran against a clean checkout. The browser check exercised search, CSV export, status changes, a restart and mobile-width overflow.
 - [Container integration run](https://github.com/R13NICK/AI-Job-Search-Agent/actions/runs/52709636887) — the screening endpoint processed the fictional rows twice. A separate dashboard container read both scores from shared SQLite storage. An isolated n8n 3.7.6 container imported and exported both workflows, which remained inactive.
@@ -65,7 +80,7 @@ Still to validate on real deployments:
 1. Check provider coverage, missing dates and changed listing formats against employer postings.
 2. Run a batch through a disposable Google Sheet twice and check that existing notes survive and each URL has one row.
 3. Compare local model scores with human assessments of the same roles. Track false exclusions separately from false matches.
-4. Check the first-record-wins rule when a partial row precedes a full listing with the same URL in one batch. A richer later row can currently be skipped.
+4. Review ambiguous duplicate cases when two complete records disagree on compensation or work eligibility.
 5. Verify stale or closed listings before applying. A missing result in a later scan does not automatically close the application.
 
 To report a reproducible case, follow [the contribution guide](CONTRIBUTING.md). Include a fictional input, expected behavior, observed behavior and the version tested. Keep CVs, account information and real exports private.

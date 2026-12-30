@@ -66,20 +66,40 @@ def canonical(url):
 
 def sponsorship(text):
     hits = {}
-    for s in re.split(r"[.!?;\n]", text.lower().replace("’", "'")):
-        if not re.search(r"\bsponsor(?:ship|ed|ing|s)?\b", s):
-            continue
-        if re.search(r"\b(no|unable|without|cannot|not|won't|don't|unavailable|can't)\b", s):
-            label = "no" if not re.search("not required|not need|not currently require", s) else "review"
-        elif re.search(r"\b(may|might|case by case|depending|eligible|possible|consider)\b", s):
+    for sentence in re.split(r"[.!?;\n]", text.lower().replace("’", "'")):
+        sentence = sentence.replace("isn't", "is not").replace("will not be", "is not")
+        conditional = re.search(r"\b(?:may|might|if|case.by.case|depending|possible|consider|subject to|only|limited to|conditional|unless)\b", sentence)
+        for clause in re.split(r",|\b(?:but|however|and)\b", sentence):
+            if not re.search(r"\bsponsor(?:ship|ed|ing|s)?\b", clause):
+                continue
+            if re.search(r"\b(event|sports|conference|brand|corporate) sponsorship\b", clause):
+                continue
             label = "review"
-        elif re.search(r"(?:visa|work permit|employment) sponsorship (?:is )?(?:available|offered|provided)|(?:offer|provide)s? (?:visa |work permit )?sponsorship|we (?:will |can )?sponsor (?:work )?visas?", s):
-            label = "yes"
-        else:
-            label = "review"
-        hits[label] = s.strip()[:300]
+            if re.search(r"\b(?:no (?:visa )?sponsorship (?:is )?required|not required|not need|no need|not currently require|not necessary|not guaranteed|not always)\b", clause):
+                pass
+            elif re.search(r"\b(?:no|without)\s+(?:\w+\s+){0,2}sponsorship\b|"
+                           r"\b(?:cannot|can't|won't|unable to|do not|does not|will not|don't|not able to)\s+(?:\w+\s+){0,4}sponsor(?:ship)?\b|"
+                           r"\bsponsorship\s+(?:(?:is|will be|can be) )?(?:not (?:available|provided|offered|supported)|unavailable)\b", clause):
+                label = "review" if conditional else "no"
+            elif not conditional and not re.search(r"\b(?:not|unable|never|cannot|may|no)\b", clause) and re.search(
+                    r"(?:visa|work permit|employment) sponsorship (?:is )?(?:available|offered|provided)|"
+                    r"(?:offer|provide)s? (?:visa |work permit )?sponsorship|we (?:will |can )?sponsor (?:work )?visas?", clause):
+                label = "yes"
+            hits[label] = sentence.strip()[:300]
     return (next(iter(hits)) if len(hits) == 1 else "review" if hits else "unknown",
             " / ".join(hits.values()))
+
+
+def base_status(salary, description, floors):
+    """Bind ranges to explicit base labels, even when total pay appears first."""
+    segments = re.split(r"(?i)\b(base (?:pay|salary|compensation)|total (?:pay|compensation|package)|"
+                        r"ote|bonus|equity|variable pay|ctc)\b", salary+"\n"+description)
+    statuses = set()
+    for label, value in zip(segments[1::2], segments[2::2]):
+        if label.lower().startswith("base "):
+            amount = re.split(r"[;\n]|\.(?!\d)|,(?!\d)",value)[0]
+            statuses.add(pay_status(amount, floors))
+    return statuses.pop() if len(statuses)==1 else "unknown"
 
 
 def pay_status(text, floors):
@@ -127,25 +147,34 @@ def match(cv, jd, skills, model):
 
 
 def rank(jobs, cfg, cv, db, stats, leads):
-    seen = set()
+    unique = {}
     rows = []
     for job in jobs:
-        if cfg.get("experience_floor") and job.get("experience_min") is not None and job["experience_min"] < cfg["experience_floor"]:
-            continue
         try:
             url = canonical(job["url"])
         except ValueError:
             stats["invalid"] += 1
             continue
-        if url in seen:
+        if url in unique:
             stats["duplicates"] += 1
-            continue
-        seen.add(url)
+            prior = unique[url]
+            if not (prior.get("partial") or not prior["description"].strip()):
+                continue
+            if job.get("partial") or not job["description"].strip():
+                continue
+        unique[url] = job
+    for url, job in unique.items():
         title, loc, desc = (job[k] for k in ("title", "location", "description"))
         event, first, rejected = history.observe(db, dict(job, url=url))
         stats[event] += 1
         if rejected:
             stats["rejected"] += 1
+            continue
+        def revise(reason, failed=True):
+            board.recheck(db, job, url, first, event, reason, failed)
+
+        if cfg.get("experience_floor") and job.get("experience_min") is not None and job["experience_min"] < cfg["experience_floor"]:
+            revise("experience below configured floor")
             continue
         if job.get("partial") or not desc.strip():
             leads.append(dict(url=url, company=job["company"], title=title, location=loc,
@@ -153,15 +182,29 @@ def rank(jobs, cfg, cv, db, stats, leads):
             continue
         if any(cfg[key] and not any(contains(value, p) for p in cfg[key])
                for key, value in [("titles", title), ("locations", loc)]):
+            revise("outside search filters")
             continue
         visa, evidence = sponsorship(desc)
         needs = any(contains(loc, p) for p in cfg["require_visa_in"])
         if needs and (visa == "no" or re.search(
                 r"must (?:already )?(?:have|hold|possess) (?:the |an )?(?:existing |valid )?(?:right to work|work authori[sz]ation|work permit)", desc, re.I)):
+            revise("work eligibility")
             continue
         salary = job.get("salary", "")
-        pay = pay_status(salary or desc, cfg["annual_floors"])
+        base_locations = cfg.get("require_base_in")
+        base_only = (any(contains(loc, p) for p in base_locations) if base_locations is not None
+                     else cfg.get("require_base",False))
+        pay = (base_status(salary,desc,cfg["annual_floors"]) if base_only
+               else pay_status(salary or desc, cfg["annual_floors"]))
         if pay == "below" or (cfg.get("strict_pay") and pay in ("unknown", "overlap")):
+            revise("pay below floor" if pay=="below" else "pay fails strict filter")
+            continue
+        missing = coaching.mandatory_review(cv, desc)
+        if missing:
+            reason = "check required qualifications: " + " / ".join(missing)
+            revise(reason, False)
+            leads.append(dict(url=url, company=job["company"], title=title, location=loc,
+                              event=event, first_seen=first, action="Verify: "+reason))
             continue
         model = cfg.get("model", "")
         jd = title+"\n"+desc
@@ -181,17 +224,20 @@ def rank(jobs, cfg, cv, db, stats, leads):
             result, hit = history.cached(db, [cv, jd, cfg["skills"], model,
                                               os.getenv("OLLAMA_URL"), cfg.get("model_revision"), cfg.get("weights")], compute)
         except StopIteration:
+            revise("assessment deferred", False)
             stats["deferred"] += 1
             continue
         except (OSError, ValueError, KeyError, TypeError):
+            revise("assessment unavailable", False)
             stats["scoring_errors"] += 1
             continue
         stats["cache_hits" if hit else "computed"] += 1
         score, method, matched, gaps = result
         if score < cfg["minimum_score"]:
+            revise("fit below configured floor")
             continue
         action = "Verify" if pay in ("unknown", "overlap") or (needs and visa != "yes") else "Shortlist"
-        if needs and cfg.get("require_base") and not re.search(r"\bbase (?:pay|salary)\b", salary or desc, re.I):
+        if base_only and pay != "meets":
             action = "Verify"
         if action == "Shortlist" and cfg.get("bands") and model and cfg.get("weights"):
             action = next((label for threshold, label in sorted(cfg["bands"],reverse=True)

@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-rc.2
+
+[Issue #1](https://github.com/R13NICK/AI-Job-Search-Agent/issues/1) covers the six screening regressions.
+
+- Prefer full descriptions over duplicate leads and respect numeric zero experience.
+- Separate visa offers from unrelated negatives and distinguish explicit base pay from total compensation.
+- Route unverified mandatory clauses to unscored review before matching.
+- Reconcile observed changes on the local board while preserving application stage and notes.
+- Added 11 regression tests. See [upgrade guidance](README.md#screening-decisions-in-rc2) for regional pay settings and review behavior.
+
+### Documentation since RC1
 
 - Added a [development history and regression guide](DEVELOPMENT.md) with the two-run demo results, implementation links and known limitations.
 - Corrected the README's description of the two local ports and distinguished optional services from the screening API.
