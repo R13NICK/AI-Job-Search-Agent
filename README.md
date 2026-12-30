@@ -16,11 +16,16 @@ On macOS or Linux run **python3 board.py --demo**. Open http://127.0.0.1:8765 an
 
 ### Live local use
 
-Run **python board.py** without --demo for the real board. Start a live search in another terminal or use the existing n8n adapter and click Refresh. Both write to the same private/history.db. Saved, Submitted and Closed are tracking labels only. Closing a listing keeps its record. The board accumulates observations, so old listings may be stale or no longer match current filters. Check the employer before applying. CSV includes notes and only the visible selection. Keep exports private.
+Run **python board.py** without --demo for the real board. Open **Search Settings** and select **Search new jobs** to fetch employer listings. The CLI and n8n adapter share private/history.db with the board. Refresh reloads stored results. Filtered, Submitted and Closed are tracking labels only. Closing a listing keeps its record. The board accumulates observations, so old listings may be stale or no longer match current filters. Check the employer before applying. CSV includes notes and only the visible selection. Keep exports private.
 
 If n8n is already running, use **docker compose up -d --build agent board** after configuring private files. Use the same Compose network for your existing n8n container. The board is for one trusted local user. Keep the loopback port mapping and use a trusted Docker network. Do not publish these services on the internet. The two Python servers are independent. Stopping the dashboard does not stop the scheduler.
 
-The optional integer config field experience_floor checks only numeric Minimum Experience values supplied by tracker rows. Missing values pass through. No minimum is inferred from free text. The board keeps earlier entries when preferences change.
+**Apply filters** reuses the latest stored public listings without fetching them again. Both search actions save preferences in private/config.json. Changes to employer boards require a new search. **All Jobs** shows the latest download in pages of 25 with screening reasons. Listings and descriptions are stored locally in SQLite. Keep the database private.
+
+- Numeric tracker experience takes priority. Otherwise experience_floor checks common numeric experience phrases in the description. Unknown experience passes by default. Check ambiguous requirements manually.
+- Work mode and publication date filters exclude missing values when selected. Provider coverage varies.
+- Set review_uncertain to true to retain uncertain pay or sponsorship as unscored verification leads. Check pay, work rights and evidence before applying.
+- Weighted local scoring needs an Ollama model supporting structured JSON output. A matching quote alone cannot prove a qualification.
 
 ## Try the offline demo
 
@@ -50,7 +55,7 @@ Open private/demo.csv. Five fictional listings yield two rows. A tracking-link d
 - Set `require_base` to true to compare only explicitly labelled base ranges everywhere. For a regional rule set `require_base_in` to a list of location phrases instead. This list overrides the global flag. Include city variants. Earlier builds linked base verification to sponsorship regions. Check your private settings when upgrading. Missing or disputed base ranges go to Verify unless strict filtering is enabled.
 - Employment sponsorship is assessed clause by clause. Conflicting and conditional language requires review. Check the employer's current eligibility policy before applying.
 - Explicit required clauses without matching CV text go to unscored leads before either scoring method. These leads are available in the board, the leads CSV and the API's leads array. The default n8n Sheets branch sends only scored rows. This conservative text check can miss implicit requirements or flag equivalent wording. Review qualifications manually.
-- A fresh observation that fails a filter hides the listing from Saved. Submitted and Closed records remain visible with an Ineligible label. A later passing scan restores eligibility without changing notes or stage. Unobserved URLs retain their last known state. These changes affect the local board, not existing spreadsheet rows.
+- A fresh observation that fails a filter hides the listing from Filtered. Submitted and Closed records remain visible with an Ineligible label. A later passing scan restores eligibility without changing notes or stage. Unobserved URLs retain their last known state. These changes affect the local board, not existing spreadsheet rows.
 
 ## Scoring
 

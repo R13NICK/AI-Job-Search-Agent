@@ -5,6 +5,7 @@ import board
 import coaching
 import sources
 from contextlib import closing
+from datetime import datetime, timezone
 import csv
 import html
 import json
@@ -37,10 +38,14 @@ def discover(source, board):
     elif source == "greenhouse":
         data = fetch(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true")
         for job in data["jobs"]:
-            body = re.sub("<[^>]*>", " ", html.unescape(job.get("content") or ""))
+            # Keep requirements separate from a later preferred-skills bullet.
+            body = re.sub(r"(?i)<(?:br\b|/?(?:li|p|h[1-6]|div)\b)[^>]*>", "\n",
+                          html.unescape(job.get("content") or ""))
+            lines = html.unescape(re.sub("<[^>]*>", " ", body)).splitlines()
             yield dict(company=board, title=job["title"], url=job["absolute_url"],
+                       posted=job.get("first_published"),
                        location=(job.get("location") or {}).get("name") or "",
-                       description=" ".join(html.unescape(body).split()))
+                       description="\n".join(" ".join(line.split()) for line in lines if line.strip()))
     elif source == "ashby":
         data = fetch(f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true")
         for job in data["jobs"]:
@@ -48,6 +53,7 @@ def discover(source, board):
                 continue
             pay = (job.get("compensation") or {}).get("compensationTierSummary") or ""
             yield dict(company=board, title=job["title"], url=job["jobUrl"],
+                       posted=job.get("publishedAt"), workplace=job.get("workplaceType"),
                        location=job.get("location") or "", salary=pay,
                        description=job.get("descriptionPlain") or "")
     else:
@@ -146,7 +152,28 @@ def match(cv, jd, skills, model):
             ", ".join(found), ", ".join(s for s in required if s not in found))
 
 
-def rank(jobs, cfg, cv, db, stats, leads):
+def preference_miss(job, cfg):
+    text = job["title"] + "\n" + job["description"]
+    if cfg.get("include_keywords") and not any(contains(text, p) for p in cfg["include_keywords"]):
+        return "missing keyword"
+    if any(contains(text, p) for p in cfg.get("exclude_keywords", [])):
+        return "excluded keyword"
+    mode = cfg.get("work_mode", "")
+    if mode:
+        label = job.get("workplace") or (job["location"]+" "+job["title"])
+        if not contains(re.sub(r"on[- ]site","onsite",label,flags=re.I), mode):
+            return "work mode missing or different"
+    if cfg.get("posted_days"):
+        try:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(job.get("posted") or "")
+        except (ValueError, TypeError):
+            return "publication date unknown"
+        if age.total_seconds() > cfg["posted_days"]*86400:
+            return "outside posting window"
+
+
+def rank(jobs, cfg, cv, db, stats, leads, scan=None, snapshot=None, replay=False):
+    titles = [re.sub(r"\s*,\s*", " ", p) for p in cfg["titles"]]
     unique = {}
     rows = []
     for job in jobs:
@@ -165,24 +192,53 @@ def rank(jobs, cfg, cv, db, stats, leads):
         unique[url] = job
     for url, job in unique.items():
         title, loc, desc = (job[k] for k in ("title", "location", "description"))
-        event, first, rejected = history.observe(db, dict(job, url=url))
+        if replay:
+            event, first, rejected = db.execute(
+                "SELECT 'unchanged', first_seen, rejected FROM jobs WHERE url=?", (url,)).fetchone()
+        else:
+            event, first, rejected = history.observe(db, dict(job, url=url))
+        if snapshot is not None and not job.get("partial"):
+            snapshot[url] = [job, "Previously rejected" if rejected else "Review"]
         stats[event] += 1
         if rejected:
             stats["rejected"] += 1
             continue
         def revise(reason, failed=True):
+            if snapshot is not None and url in snapshot:
+                snapshot[url][1] = reason
             board.recheck(db, job, url, first, event, reason, failed)
 
-        if cfg.get("experience_floor") and job.get("experience_min") is not None and job["experience_min"] < cfg["experience_floor"]:
+        complete = not job.get("partial") and bool(desc.strip())
+        if complete:
+            if cfg["locations"] and not any(contains(loc, p) for p in cfg["locations"]):
+                revise("outside target locations")
+                continue
+            if scan is not None:
+                scan["location"] += 1
+            normalized_title = re.sub(r"\s*,\s*", " ", title)
+            if titles and not any(contains(normalized_title, p) for p in titles):
+                revise("outside target titles")
+                continue
+            if scan is not None:
+                scan["title"] += 1
+        minimum = job.get("experience_min")
+        if cfg.get("experience_floor") and minimum is None:
+            minimum = coaching.description_minimum(desc)
+        if cfg.get("experience_floor") and minimum is not None and minimum < cfg["experience_floor"]:
+            if complete and scan is not None:
+                scan["below_experience"] += 1
             revise("experience below configured floor")
             continue
-        if job.get("partial") or not desc.strip():
+        if complete and minimum is None and not cfg.get("include_unknown_experience",True):
+            revise("experience unspecified")
+            continue
+        if not complete:
             leads.append(dict(url=url, company=job["company"], title=title, location=loc,
                               event=event, first_seen=first, action="Read full listing"))
             continue
-        if any(cfg[key] and not any(contains(value, p) for p in cfg[key])
-               for key, value in [("titles", title), ("locations", loc)]):
-            revise("outside search filters")
+        miss = preference_miss(job,cfg)
+        if miss:
+            revise(miss)
             continue
         visa, evidence = sponsorship(desc)
         needs = any(contains(loc, p) for p in cfg["require_visa_in"])
@@ -196,6 +252,19 @@ def rank(jobs, cfg, cv, db, stats, leads):
                      else cfg.get("require_base",False))
         pay = (base_status(salary,desc,cfg["annual_floors"]) if base_only
                else pay_status(salary or desc, cfg["annual_floors"]))
+        if cfg.get("review_uncertain") and pay != "below":
+            checks = []
+            if pay in ("unknown", "overlap"):
+                label = "annual base pay" if base_only else "pay"
+                checks.append(label + (" range crosses minimum" if pay == "overlap" else " unconfirmed"))
+            if needs and visa != "yes":
+                checks.append("employer sponsorship unconfirmed")
+            if checks:
+                reason = " · ".join(checks)
+                revise(reason, False)
+                leads.append(dict(url=url, company=job["company"], title=title, location=loc,
+                                  event=event, first_seen=first, action="Verify: "+reason))
+                continue
         if pay == "below" or (cfg.get("strict_pay") and pay in ("unknown", "overlap")):
             revise("pay below floor" if pay=="below" else "pay fails strict filter")
             continue
@@ -222,7 +291,8 @@ def rank(jobs, cfg, cv, db, stats, leads):
 
         try:
             result, hit = history.cached(db, [cv, jd, cfg["skills"], model,
-                                              os.getenv("OLLAMA_URL"), cfg.get("model_revision"), cfg.get("weights")], compute)
+                                              os.getenv("OLLAMA_URL"), cfg.get("model_revision"), cfg.get("weights")]
+                                         + (["weighted-schema-v2"] if model and cfg.get("weights") else []), compute)
         except StopIteration:
             revise("assessment deferred", False)
             stats["deferred"] += 1
@@ -284,15 +354,20 @@ def export(name, rows, fields):
     out.with_suffix(".tmp").replace(out)
 
 
-def execute(live, incoming=None):
+def execute(live, incoming=None, *, settings=None, replay=False):
     folder = DATA if live else Path("example")
-    cfg = json.loads((folder/"config.json").read_text(encoding="utf8"))
+    cfg = settings if settings is not None else json.loads((folder/"config.json").read_text(encoding="utf8"))
     cv = (folder/"resume.txt").read_text(encoding="utf8").strip()
     if not cv:
         raise ValueError("Empty resume")
     DATA.mkdir(exist_ok=True)
     errors = []
-    if incoming is not None:
+    if replay:
+        with closing(history.connect(DATA/"history.db")) as db:
+            jobs = [json.loads(row[0]) for row in db.execute("SELECT payload FROM listings")]
+        if not jobs:
+            raise ValueError("Run a new search first")
+    elif incoming is not None:
         jobs = [coaching.tracker(row) for row in incoming]
     else:
         jobs = collect(cfg, errors) if live else json.loads((folder/"jobs.json").read_text())
@@ -300,13 +375,32 @@ def execute(live, incoming=None):
                            "rejected","cache_hits","computed","model_calls","scoring_errors","deferred"), 0)
     leads = []
     with closing(history.connect(DATA/("history.db" if live else "demo.db"))) as db, db:
-        rows = rank(jobs, cfg, cv, db, stats, leads)
+        scan = dict(location=0, title=0, below_experience=0)
+        snapshot = {} if live and incoming is None else None
+        rows = rank(jobs, cfg, cv, db, stats, leads, scan, snapshot, replay)
+        if snapshot:
+            for row in rows+leads:
+                if row["url"] in snapshot:
+                    snapshot[row["url"]][1] = row["action"]
+            if replay:
+                db.executemany("UPDATE listings SET reason=? WHERE url=?",
+                               ((item[1],url) for url,item in snapshot.items()))
+            else:
+                db.execute("DELETE FROM listings")
+                db.executemany("INSERT INTO listings VALUES (?,?,?)",
+                               ((url,json.dumps(job),reason) for url,(job,reason) in snapshot.items()))
         board.publish_rows(db, rows + leads)
         rows = [{k:safe(v) for k,v in r.items()} for r in rows]
         leads = [{k:safe(v) for k,v in r.items()} for r in leads]
         stats.update(received=len(jobs), shortlisted=len(rows), leads=len(leads), source_errors=errors)
         prefix = "tracker-" if incoming is not None else "" if live else "demo-"
-        (DATA/(prefix+"stats.json")).write_text(json.dumps(stats, indent=2))
+        saved_stats = dict(stats)
+        if live and incoming is None:
+            scan.update(received=len(jobs), errors=len(errors),
+                        verify=sum(r["action"].startswith("Verify") for r in rows+leads),
+                        shortlisted=sum(r["action"] != "Verify" for r in rows))
+            saved_stats["scan"] = scan
+        (DATA/(prefix+"stats.json")).write_text(json.dumps(saved_stats, indent=2))
         if not stats["scoring_errors"] or rows:
             export(prefix+"results.csv" if live else "demo.csv", rows, FIELDS)
         export(prefix+"leads.csv", leads, "url company title location event first_seen action".split())

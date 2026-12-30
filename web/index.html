@@ -1,15 +1,53 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Application Hub</title><link rel="stylesheet" href="/style.css"></head>
-<body><aside><strong><i>↗</i> Application Hub</strong><p id="mode">Local workspace</p><nav></nav>
+<body><aside><strong><i>↗</i> Application Hub</strong><p id="mode">Local workspace</p>
+<div id="tools" hidden><button id="settings">Search Settings</button><button id="browse">All Jobs</button></div>
+<nav></nav>
 <footer>Stored on this computer.<br>Changing a status never sends an application.</footer></aside>
-<main><header><div><small>JOB SEARCH</small><h1 id="heading">Saved roles</h1></div>
+<main><header><div><small>JOB SEARCH</small><h1 id="heading">Filtered roles</h1></div>
 <div><button id="refresh">Refresh</button> <button id="csv">Export CSV</button></div></header>
+<div id="scan" hidden></div>
 <section><input id="q" type="search" placeholder="Search role, company or location" aria-label="Search jobs">
-<select id="filter" aria-label="Screening"><option>All results</option><option>Needs review</option><option>Scored only</option></select>
+<select id="filter" aria-label="Screening"><option>All results</option><option>Needs verification</option><option>Scored only</option><option>Partial listings</option></select>
 <select id="sort" aria-label="Sort"><option>Top score</option><option>Recent</option></select></section>
 <p id="message" role="status"></p><div id="list"></div>
+<div id="pages" hidden><button id="prev">Previous</button> <span id="page"></span> <button id="next">Next</button></div>
 <dialog><form><small id="company"></small><h2></h2><div id="details"></div>
-<label>Application status<select id="stage"><option>Saved</option><option>Submitted</option><option>Closed</option></select></label>
+<label>Application status<select id="stage"><option value="Saved">Filtered</option><option>Submitted</option><option>Closed</option></select></label>
 <label>Private notes<textarea id="notes" maxlength="3000" rows="3"></textarea></label>
 <p id="error" role="alert"></p><div class="actions"><a target="_blank" rel="noopener noreferrer">Open listing ↗</a><button type="button" id="cancel">Cancel</button><button id="save">Save changes</button></div>
+</form></dialog>
+<dialog id="prefs" aria-labelledby="settingsTitle"><form id="searchForm">
+<small>LOCAL PREFERENCES</small><h2 id="settingsTitle">Search settings</h2>
+<p>Enter one phrase per line. Leave a list empty to skip that filter.</p>
+<div class="pair">
+<label>Job titles<textarea id="titles" rows="5"></textarea></label>
+<label>Countries and cities<textarea id="locations" rows="5"></textarea></label>
+<label>Include any keyword<textarea id="include_keywords" rows="2"></textarea></label>
+<label>Exclude any keyword<textarea id="exclude_keywords" rows="2"></textarea></label>
+<label>Minimum experience (years)<input required id="experience_floor" type="number" min="0" max="60" step="0.5"></label>
+<label>Minimum score out of 10<input required id="minimum_score" type="number" min="0" max="10" step="0.1"></label>
+</div>
+<label><input id="include_unknown_experience" type="checkbox"> Include unspecified experience</label>
+<div class="pair">
+<label>Work mode<select id="work_mode"><option value="">Any mode</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
+<label>Posted within<select id="posted_days"><option value="0">Any time</option><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+</div>
+<p>Choosing a mode or date range excludes jobs without that information.</p>
+<details><summary>Pay and sponsorship</summary>
+<div class="pair">
+<label>India · INR lakh per year<input required type="number" min="0.01" step="0.01" id="INR"></label>
+<label>UAE · AED per month<input required type="number" min="1" id="AED"></label>
+<label>Ireland · EUR annual base<input required type="number" min="1" id="EUR"></label>
+</div>
+<div class="pair">
+<label>Require sponsorship in<textarea rows="3" id="require_visa_in"></textarea></label>
+<label>Require base pay in<textarea rows="3" id="require_base_in"></textarea></label>
+</div></details>
+<details><summary id="employerCount">Employer boards</summary>
+<p>One provider and board name per line, e.g. greenhouse stripe or lever matchgroup. Changes require a new search.</p>
+<label>Employer boards<textarea id="boards" rows="6" required spellcheck="false"></textarea></label></details>
+<p>Both actions save your settings. Apply filters uses the last download. Search new jobs contacts the employer boards.</p>
+<p id="feedback" role="status"></p>
+<div class="actions"><button type="button" id="back">Cancel</button><button value="apply" id="apply">Apply filters</button><button value="search" id="search">Search new jobs</button></div>
 </form></dialog></main><script src="/app.js"></script></body></html>

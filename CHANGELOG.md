@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added dashboard search preferences, local refiltering and a paginated All Jobs view.
+- Separated unverified pay and sponsorship leads from scored roles when enabled.
+- Improved experience, title and qualification matching and constrained local model responses to a JSON schema.
+- Renamed the dashboard's Saved label to Filtered while retaining existing database values.
+
 ## 0.3.0-rc.2
 
 [Issue #1](https://github.com/R13NICK/AI-Job-Search-Agent/issues/1) covers the six screening regressions.

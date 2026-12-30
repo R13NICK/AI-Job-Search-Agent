@@ -48,6 +48,7 @@ def lever(board, fetch, eu=False):
             for item in job.get("lists") or []:
                 parts.append(re.sub(r"<[^>]+>", " ", item.get("content") or ""))
             yield dict(company=board, title=job["text"], url=job["hostedUrl"],
+                       workplace=job.get("workplaceType"),
                        location=(job.get("categories") or {}).get("location") or "",
                        description=" ".join(filter(None, parts)), salary=salary)
         if len(batch) < 100:

@@ -17,6 +17,7 @@ def connect(path):
         last_seen TEXT, rejected INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS identity_idx ON jobs(identity);
     CREATE TABLE IF NOT EXISTS scores (key TEXT PRIMARY KEY, result TEXT);
+    CREATE TABLE IF NOT EXISTS listings (url TEXT PRIMARY KEY, payload TEXT NOT NULL, reason TEXT);
     CREATE TABLE IF NOT EXISTS events (url TEXT, observed TEXT, event TEXT);
     """)
     return db

@@ -10,6 +10,12 @@ import history
 
 
 class BoardTests(unittest.TestCase):
+    def test_example_settings_round_trip(self):
+        import json
+        cfg = json.loads(Path("example/config.json").read_text())
+        saved = board.validated(cfg, board.preferences(cfg))
+        self.assertEqual(saved["annual_floors"], cfg["annual_floors"])
+
     def test_screening_and_persistence(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(agent, "DATA", Path(folder)):
             result=agent.execute(False)

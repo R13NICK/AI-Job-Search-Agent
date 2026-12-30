@@ -14,9 +14,12 @@ with tempfile.TemporaryDirectory() as folder,sync_playwright() as pw:
         page.goto(url)
         page.wait_for_selector('article')
         assert page.locator('article').count()==2
+        assert page.locator('h1').inner_text() == 'Filtered roles'
+        assert page.locator('nav button').first.inner_text().startswith('Filtered')
         page.fill('#q','director')
         assert page.locator('article').count()==1
         page.click('article button')
+        assert page.locator('#stage option:checked').inner_text() == 'Filtered'
         page.select_option('#stage','Submitted')
         page.fill('#notes','=1+2')
         page.click('#save')

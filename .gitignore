@@ -1,4 +1,7 @@
 private/
+Private-Career-Setup/
+*.enc
+*.enc.sha256
 .env*
 __pycache__/
 *.csv
