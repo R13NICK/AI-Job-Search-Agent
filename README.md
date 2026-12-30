@@ -2,6 +2,10 @@
 
 Turn a set of employer job boards into a ranked shortlist. Each row contains a link, a score out of ten, matching skills, gaps, sponsorship evidence and a suggested next step. Review roles yourself. The app never applies.
 
+[Development history and fixes](DEVELOPMENT.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+**What happens on a repeat search?** In the offline demo, five fictional listings produce two results. A second run reuses both scores. If you mark a role Submitted and add a note, the board keeps both through a rescan and restart. [Reproduce the check](DEVELOPMENT.md#reproduce-the-repeat-search-check).
+
 ## Try the local Application Hub in two minutes
 
 From the extracted directory on Windows with Python 3.12, run:
@@ -54,7 +58,7 @@ Prepare private files first. From this directory run the following for AI mode.
     docker compose exec ollama ollama pull qwen2.5:3b
     docker compose exec agent python agent.py live
 
-For keyword mode leave model empty and run **docker compose up -d --build**. Only n8n is published on localhost. Keep the unauthenticated agent on the isolated Compose network. For an existing n8n instance, connect it to the same Docker network and omit the bundled n8n service. Change the host port if 5678 is occupied.
+For keyword mode leave model empty and run **docker compose up -d --build**. The default Compose stack publishes n8n on 127.0.0.1:5678 and the dashboard on 127.0.0.1:8765. The screening API stays inside the Docker network. Keep the unauthenticated agent on the isolated Compose network. For an existing n8n instance, connect it to the same Docker network and omit the bundled n8n service. Change the host port if 5678 is occupied.
 
 1. Open http://localhost:5678 and finish n8n setup. Import workflow.json. It starts inactive.
 2. Create a private Google spreadsheet with an Opportunities tab. Paste the tab-separated headers from headers.tsv into A1. Each field must have its own column.
