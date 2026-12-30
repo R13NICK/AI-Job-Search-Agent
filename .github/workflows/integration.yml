@@ -1,0 +1,55 @@
+name: Integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test tracker ingestion and dashboard with fictional data
+        run: |
+          set -eu
+          mkdir -p private
+          cp example/config.json example/resume.txt private/
+          docker compose up -d --build agent board
+          docker compose exec -T agent python - <<'PY'
+          import json, time, urllib.request as http
+          def call(request):
+              for attempt in range(10):
+                  try:
+                      with http.urlopen(request, timeout=5) as response:
+                          return json.load(response)
+                  except OSError:
+                      if attempt == 9:
+                          raise
+                      time.sleep(1)
+          rows = json.load(open("example/jobs.json"))
+          request = http.Request("http://localhost:8080/screen", data=json.dumps(rows).encode())
+          first = call(request)
+          assert len(first["jobs"]) == 2
+          assert call(request)["stats"]["cache_hits"] == 2
+          print("Repeated screening passed")
+          PY
+          python - <<'PY'
+          import json, urllib.request
+          with urllib.request.urlopen("http://127.0.0.1:8765/jobs", timeout=5) as response:
+              board=json.load(response)
+          assert sorted(job["score"] for job in board["jobs"]) == [8,10]
+          print("Shared SQLite board passed")
+          PY
+      - name: Import inactive n8n workflows in an isolated container
+        run: |
+          docker run --rm --network none -e N8N_DIAGNOSTICS_ENABLED=false \
+            -v "$PWD/workflow.json:/fixtures/workflow.json:ro" \
+            -v "$PWD/tracker-branch.json:/fixtures/tracker-branch.json:ro" \
+            --entrypoint /bin/sh docker.n8n.io/n8nio/n8n:latest -ec '
+              n8n --version
+              n8n import:workflow --input=/fixtures/workflow.json
+              n8n import:workflow --input=/fixtures/tracker-branch.json
+              n8n export:workflow --all --output=/tmp/roundtrip.json
+              node -e "const rows=require(\"/tmp/roundtrip.json\"); if(rows.length !== 2 || rows.some(r=>r.active))process.exit(1); console.log(rows.map(r=>r.name))"
+            '
+      - if: always()
+        run: docker compose down
