@@ -1,0 +1,46 @@
+{
+  "boards": [
+    [
+      "greenhouse",
+      "stripe"
+    ],
+    [
+      "ashby",
+      "openai"
+    ]
+  ],
+  "titles": [
+    "product",
+    "transformation",
+    "platforms"
+  ],
+  "locations": [
+    "London",
+    "Manchester",
+    "Remote"
+  ],
+  "require_visa_in": [
+    "London"
+  ],
+  "annual_floors": {
+    "GBP": 65000
+  },
+  "strict_pay": false,
+  "minimum_score": 7,
+  "model": "",
+  "skills": [
+    "product",
+    "strategy",
+    "automation",
+    "leadership",
+    "SaaS",
+    "AI",
+    "analytics",
+    "compliance",
+    "Python",
+    "sales"
+  ],
+  "feeds": [],
+  "max_model_calls": 25,
+  "model_revision": "1"
+}

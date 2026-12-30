@@ -1,0 +1,7 @@
+[
+{"url":"https://example.org/1","company":"Demo One","title":"Director of Product","location":"London","description":"AI strategy and automation. Visa sponsorship available.","salary":"GBP 90k-120k/year"},
+{"url":"https://example.org/1?utm_source=test","company":"Demo One","title":"Director of Product","location":"London","description":"AI strategy."},
+{"url":"https://example.org/2","company":"Demo Two","title":"VP Product","location":"Manchester","description":"SaaS leadership, automation and compliance."},
+{"url":"https://example.org/3","company":"Demo Three","title":"Product Lead","location":"Remote","description":"AI strategy.","salary":"GBP 15k-25k/year"},
+{"url":"https://example.org/4","company":"Demo Four","title":"Product Director","location":"London","description":"No visa sponsorship."}
+]
